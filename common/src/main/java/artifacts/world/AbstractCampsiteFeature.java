@@ -12,7 +12,6 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.RandomizableContainer;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.levelgen.feature.Feature;
@@ -39,7 +38,6 @@ public abstract class AbstractCampsiteFeature<FC extends FeatureConfiguration> e
             if (random.nextFloat() < config.trappedChestChance()) {
                 setBlock(level, pos.below(), Blocks.TNT.defaultBlockState());
                 chest = Blocks.TRAPPED_CHEST.defaultBlockState();
-                setBlock(level, pos, Blocks.TRAPPED_CHEST.defaultBlockState().setValue(ChestBlock.FACING, Direction.Plane.HORIZONTAL.getRandomDirection(random)));
             } else if (Artifacts.CONFIG.general.campsite.useModdedChests.get()) {
                 chest = ModTags.getTag(ModTags.CAMPSITE_CHESTS)
                         .getRandomElement(random)

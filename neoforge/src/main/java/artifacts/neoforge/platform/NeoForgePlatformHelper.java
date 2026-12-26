@@ -1,6 +1,7 @@
 package artifacts.neoforge.platform;
 
 import artifacts.component.SwimData;
+import artifacts.network.SyncItemConfigsPacket;
 import artifacts.neoforge.registry.ModAttachmentTypes;
 import artifacts.neoforge.registry.NeoForgeRegister;
 import artifacts.platform.PlatformHelper;
@@ -10,6 +11,7 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.item.Item;
@@ -61,5 +63,10 @@ public class NeoForgePlatformHelper implements PlatformHelper {
     @Override
     public SpawnEggItem createMimicSpawnEgg(Item.Properties properties) {
         return new DeferredSpawnEggItem(ModEntityTypes.MIMIC, 0xFFFFFF, 0xFFFFFF, properties);
+    }
+
+    @Override
+    public boolean supportsBatchedConfigSync(ServerPlayer player) {
+        return player.connection.hasChannel(SyncItemConfigsPacket.TYPE);
     }
 }

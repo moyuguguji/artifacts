@@ -12,7 +12,8 @@ import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.LivingEntity;
 
-import java.util.HashMap;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 public record CureEffects(Value<Boolean> enabled, Value<Integer> maxEffectDuration)
@@ -38,23 +39,37 @@ public record CureEffects(Value<Boolean> enabled, Value<Integer> maxEffectDurati
 
     @Override
     public void wornTick(LivingEntity entity, boolean isOnCooldown, boolean isDisabled) {
-        if (isDisabled || !isNonCosmetic()) {
+        if (entity.level().isClientSide() || isDisabled || !isNonCosmetic()) {
             return;
         }
-        Map<Holder<MobEffect>, MobEffectInstance> effects = new HashMap<>();
+        Map<Holder<MobEffect>, MobEffectInstance> activeEffects = entity.getActiveEffectsMap();
+        if (activeEffects.isEmpty()) {
+            return;
+        }
 
         int maxEffectDuration = maxEffectDuration().get() * 20;
-        entity.getActiveEffectsMap().forEach((effect, instance) -> {
-            if (ModTags.isInTag(effect.value(), ModTags.ANTIDOTE_VESSEL_CANCELLABLE) && !instance.endsWithin(maxEffectDuration) && !instance.isInfiniteDuration()) {
-                effects.put(effect, instance);
+        List<MobEffectInstance> toClamp = null;
+        for (Map.Entry<Holder<MobEffect>, MobEffectInstance> entry : activeEffects.entrySet()) {
+            Holder<MobEffect> effect = entry.getKey();
+            MobEffectInstance instance = entry.getValue();
+            if (effect.is(ModTags.ANTIDOTE_VESSEL_CANCELLABLE)
+                    && !instance.endsWithin(maxEffectDuration)
+                    && !instance.isInfiniteDuration()) {
+                if (toClamp == null) {
+                    toClamp = new ArrayList<>(2);
+                }
+                toClamp.add(instance);
             }
-        });
+        }
 
-        effects.forEach((effect, instance) -> {
-            entity.removeEffectNoUpdate(effect);
-            if (maxEffectDuration > 0) {
-                entity.addEffect(new MobEffectInstance(effect, maxEffectDuration, instance.getAmplifier(), instance.isAmbient(), instance.isVisible(), instance.showIcon()));
+        if (toClamp != null) {
+            for (MobEffectInstance instance : toClamp) {
+                Holder<MobEffect> effect = instance.getEffect();
+                entity.removeEffectNoUpdate(effect);
+                if (maxEffectDuration > 0) {
+                    entity.addEffect(new MobEffectInstance(effect, maxEffectDuration, instance.getAmplifier(), instance.isAmbient(), instance.isVisible(), instance.showIcon()));
+                }
             }
-        });
+        }
     }
 }

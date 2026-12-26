@@ -46,7 +46,7 @@ public record EquipmentMobEffects(List<Entry> entries) implements TickingComposi
                     && instance.getAmplifier() == provider.getAmplifier()
                     && instance.isVisible() == provider.spawnParticles().get()
                     && instance.showIcon() == provider.showIcon().get()
-                    && instance.endsWithin(provider.getDuration(1) * 20 + 19)
+                    && instance.endsWithin(provider.getDuration(1))
             ) {
                 entity.removeEffect(provider.mobEffect());
             }
@@ -54,8 +54,19 @@ public record EquipmentMobEffects(List<Entry> entries) implements TickingComposi
 
         @Override
         public void wornTick(LivingEntity entity, boolean isOnCooldown, boolean isDisabled) {
-            if (!isDisabled && !isOnCooldown) {
-                if (provider.canApply(entity)) {
+            if (entity.level().isClientSide() || isDisabled || isOnCooldown) {
+                return;
+            }
+            if (provider.canApply(entity)) {
+                MobEffectInstance existing = entity.getEffect(provider.mobEffect());
+                int targetDuration = provider.getDuration(1);
+                int targetAmplifier = provider.getAmplifier();
+                int refreshThreshold = Math.max(15, targetDuration - 10);
+                if (existing == null
+                        || existing.getAmplifier() < targetAmplifier
+                        || (existing.getAmplifier() == targetAmplifier
+                        && !existing.isInfiniteDuration()
+                        && existing.getDuration() <= refreshThreshold)) {
                     entity.addEffect(provider.createEffect());
                 }
             }

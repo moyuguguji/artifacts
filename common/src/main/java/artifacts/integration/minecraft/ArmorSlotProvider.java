@@ -5,6 +5,8 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.function.BiFunction;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 public class ArmorSlotProvider implements EquipmentSlotProvider {
 
@@ -16,6 +18,25 @@ public class ArmorSlotProvider implements EquipmentSlotProvider {
             }
         }
         return init;
+    }
+
+    @Override
+    public boolean anyMatchEquipment(LivingEntity entity, Predicate<ItemStack> predicate) {
+        for (ItemStack stack : entity.getArmorAndBodyArmorSlots()) {
+            if (!stack.isEmpty() && predicate.test(stack)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Override
+    public void forEachEquipment(LivingEntity entity, Consumer<ItemStack> consumer) {
+        for (ItemStack stack : entity.getArmorAndBodyArmorSlots()) {
+            if (!stack.isEmpty()) {
+                consumer.accept(stack);
+            }
+        }
     }
 
     @Override

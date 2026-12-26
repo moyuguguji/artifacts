@@ -2,23 +2,31 @@ package artifacts.neoforge.event;
 
 import artifacts.component.ability.ToolTierUpgrade;
 import artifacts.equipment.EquipmentHelper;
+import artifacts.event.ArtifactAttributeReconciler;
 import artifacts.event.ArtifactHooks;
+import artifacts.event.ArtifactTickCache;
+import artifacts.event.DoubleJumpStateTracker;
+import artifacts.loot.EntityEquipmentLootCache;
 import artifacts.registry.ModDataComponents;
 import artifacts.registry.ModTags;
 import artifacts.util.TooltipHelper;
 import be.florens.expandability.api.EventResult;
 import be.florens.expandability.api.forge.LivingFluidCollisionEvent;
 import be.florens.expandability.api.forge.PlayerSwimEvent;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.client.event.AddAttributeTooltipsEvent;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.OnDatapackSyncEvent;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
 import net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingEntityUseItemEvent;
+import net.neoforged.neoforge.event.entity.living.LivingEquipmentChangeEvent;
 import net.neoforged.neoforge.event.entity.living.LivingExperienceDropEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.level.BlockDropsEvent;
@@ -36,6 +44,11 @@ public class ArtifactHooksNeoForge {
         }
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, ArtifactHooksNeoForge::onLivingDamage);
         NeoForge.EVENT_BUS.addListener(ArtifactHooksNeoForge::onEntityAdded);
+        NeoForge.EVENT_BUS.addListener(ArtifactHooksNeoForge::onEntityRemoved);
+        NeoForge.EVENT_BUS.addListener(ArtifactHooksNeoForge::onLivingEquipmentChange);
+        NeoForge.EVENT_BUS.addListener(ArtifactHooksNeoForge::onPlayerRespawn);
+        NeoForge.EVENT_BUS.addListener(ArtifactHooksNeoForge::onPlayerChangedDimension);
+        NeoForge.EVENT_BUS.addListener(ArtifactHooksNeoForge::onDatapackSync);
         NeoForge.EVENT_BUS.addListener(ArtifactHooksNeoForge::onLivingUpdate);
         NeoForge.EVENT_BUS.addListener(ArtifactHooksNeoForge::onDrinkingHatItemUse);
         NeoForge.EVENT_BUS.addListener(ArtifactHooksNeoForge::onGoldenHookExperienceDrop);
@@ -47,6 +60,43 @@ public class ArtifactHooksNeoForge {
 
     private static void onEntityAdded(EntityJoinLevelEvent event) {
         ArtifactHooks.onEntityAdded(event.getEntity());
+    }
+
+    private static void onEntityRemoved(EntityLeaveLevelEvent event) {
+        if (!event.getLevel().isClientSide() && event.getEntity() instanceof LivingEntity living) {
+            ArtifactTickCache.remove(living);
+            DoubleJumpStateTracker.remove(living.getUUID());
+        }
+    }
+
+    private static void onLivingEquipmentChange(LivingEquipmentChangeEvent event) {
+        LivingEntity entity = event.getEntity();
+        if (!entity.level().isClientSide() && event.getSlot().isArmor()) {
+            ArtifactTickCache.invalidate(entity);
+        }
+    }
+
+    private static void onPlayerRespawn(PlayerEvent.PlayerRespawnEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            ArtifactTickCache.invalidate(player);
+            ArtifactAttributeReconciler.reconcilePlayerAttributes(player);
+        }
+    }
+
+    private static void onPlayerChangedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            ArtifactTickCache.invalidate(player);
+            ArtifactAttributeReconciler.reconcilePlayerAttributes(player);
+        }
+    }
+
+    private static void onDatapackSync(OnDatapackSyncEvent event) {
+        EntityEquipmentLootCache.clearPresenceCache();
+        if (event.getPlayer() != null) {
+            ArtifactTickCache.invalidate(event.getPlayer());
+        } else {
+            ArtifactTickCache.invalidateAll();
+        }
     }
 
     private static void onLivingDamage(LivingDamageEvent.Pre event) {
@@ -80,9 +130,10 @@ public class ArtifactHooksNeoForge {
     }
 
     private static void onKittySlippersLivingUpdate(LivingEntity entity) {
-        if (entity.getLastHurtByMob() != null
-                && EquipmentHelper.hasAbilityActive(ModDataComponents.CREEPER_REPELLENT.get(), entity.getLastHurtByMob(), true)
+        if (!entity.level().isClientSide()
+                && entity.getLastHurtByMob() != null
                 && entity.getType().is(ModTags.CREEPERS)
+                && EquipmentHelper.hasAbilityActive(ModDataComponents.CREEPER_REPELLENT.get(), entity.getLastHurtByMob(), true)
         ) {
             entity.setLastHurtByMob(null);
         }
@@ -94,6 +145,9 @@ public class ArtifactHooksNeoForge {
 
     private static void onBlockDrops(BlockDropsEvent event) {
         List<ItemEntity> drops = event.getDrops();
+        if (drops.isEmpty() || event.getBreaker() == null || !event.getState().is(ModTags.ORES)) {
+            return;
+        }
         MutableInt experience = new MutableInt(0);
         drops.forEach(itemEntity -> itemEntity.setItem(ArtifactHooks.applySmeltOresAbility(
                 itemEntity.getItem(),
@@ -105,6 +159,9 @@ public class ArtifactHooksNeoForge {
     }
 
     private static void addAttributeTooltips(AddAttributeTooltipsEvent event) {
+        if (!TooltipHelper.hasAnyAttributeTooltipComponent(event.getStack())) {
+            return;
+        }
         TooltipHelper.addAttributeTooltips(event::addTooltipLines, event.getStack(), event.getContext());
     }
 

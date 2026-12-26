@@ -76,7 +76,10 @@ public class CampsiteFeature extends AbstractCampsiteFeature<CampsiteFeatureConf
                 pos.relative(direction.getCounterClockWise())
         ).map(BlockPos::immutable).collect(Collectors.toCollection(ArrayList::new));
 
-        Collections.shuffle(positions);
+        for (int i = positions.size() - 1; i > 0; i--) {
+            int j = random.nextInt(i + 1);
+            Collections.swap(positions, i, j);
+        }
 
         placeCraftingStation(config, level, positions.removeFirst(), random, direction.getOpposite());
         placeFurnace(config, level, positions.removeFirst(), random, direction.getOpposite());
@@ -89,12 +92,13 @@ public class CampsiteFeature extends AbstractCampsiteFeature<CampsiteFeatureConf
         BlockPos.betweenClosedStream(origin.offset(-2, -1, -2), origin.offset(2, -1, 2))
                 .filter(pos -> Math.abs(pos.getX() - origin.getX()) < 2 ||  Math.abs(pos.getZ() - origin.getZ()) < 2)
                 .forEach(pos -> {
-                    if (!level.getBlockState(pos).isFaceSturdy(level, pos, Direction.UP)) {
+                    BlockState state = level.getBlockState(pos);
+                    if (!state.isFaceSturdy(level, pos, Direction.UP)) {
                         setBlock(level, pos, config.floor().getState(random, pos));
                     } else if (random.nextBoolean()) {
-                        if (level.getBlockState(pos).is(Blocks.DEEPSLATE)) {
+                        if (state.is(Blocks.DEEPSLATE)) {
                             setBlock(level, pos, Blocks.COBBLED_DEEPSLATE.defaultBlockState());
-                        } else if (level.getBlockState(pos).is(Blocks.STONE)) {
+                        } else if (state.is(Blocks.STONE)) {
                             setBlock(level, pos, Blocks.COBBLESTONE.defaultBlockState());
                         }
                     }

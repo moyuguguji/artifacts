@@ -22,3 +22,6 @@ eclipse
 run
 runs
 .architectury-transformer
+
+# local compile-only mod dependencies
+libs/*.jar

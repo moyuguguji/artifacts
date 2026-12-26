@@ -70,10 +70,10 @@ public class UmbrellaItem extends ArtifactItem {
     public static boolean shouldGlide(LivingEntity entity) {
         return !entity.onGround()
                 && entity.getDeltaMovement().y < 0
-                && !entity.hasEffect(MobEffects.SLOW_FALLING)
+                && UmbrellaItem.isHoldingUmbrellaUpright(entity)
                 && Artifacts.CONFIG.items.umbrella.isGlider.get()
-                && !(entity.isInWater() && !EquipmentHelper.hasAbilityActive(ModDataComponents.SINKING.get(), entity, true))
-                && UmbrellaItem.isHoldingUmbrellaUpright(entity);
+                && !entity.hasEffect(MobEffects.SLOW_FALLING)
+                && !(entity.isInWater() && !EquipmentHelper.hasAbilityActive(ModDataComponents.SINKING.get(), entity, true));
     }
 
     public static boolean isHoldingUmbrellaUpright(LivingEntity entity, InteractionHand hand) {

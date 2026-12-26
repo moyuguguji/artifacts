@@ -38,8 +38,17 @@ public record FluidCollision(Value<Boolean> enabled, Optional<TagKey<Fluid>> tag
 
     @Override
     public void wornTick(LivingEntity entity, boolean isOnCooldown, boolean isDisabled) {
+        if (entity.level().isClientSide()
+                || isDisabled
+                || isOnCooldown
+                || !isNonCosmetic()
+                || !entity.onGround()
+                || entity.fireImmune()
+                || !condition.test(entity)) {
+            return;
+        }
         FluidState fluidState = entity.getBlockStateOn().getFluidState();
-        if (fluidState.is(FluidTags.LAVA) && !entity.fireImmune() && condition.test(entity)) {
+        if (fluidState.is(FluidTags.LAVA)) {
             entity.hurt(entity.damageSources().hotFloor(), 1);
         }
     }

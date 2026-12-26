@@ -430,10 +430,19 @@ public class MimicEntity extends Mob implements Enemy {
     private class NearestPlayerTargetGoal extends NearestAttackableTargetGoal<Player> {
 
         public NearestPlayerTargetGoal() {
-            super(MimicEntity.this, Player.class, 1, true, false, null);
+            super(MimicEntity.this, Player.class, 4, true, false, null);
             // noinspection ConstantConditions
             super.targetConditions = TargetingConditions.forNonCombat().range(this.getFollowDistance()).selector(
-                    (entity) -> entity.canBeSeenAsEnemy() && (!isDormant() || distanceTo(entity) < getAttribute(Attributes.FOLLOW_RANGE).getValue() / 2.5)
+                    (entity) -> {
+                        if (!entity.canBeSeenAsEnemy()) {
+                            return false;
+                        }
+                        if (!isDormant()) {
+                            return true;
+                        }
+                        double maxRange = getAttribute(Attributes.FOLLOW_RANGE).getValue() / 2.5;
+                        return distanceToSqr(entity) < maxRange * maxRange;
+                    }
             );
         }
     }

@@ -7,6 +7,7 @@ import artifacts.network.ToggleKeyPressedPacket;
 import artifacts.registry.ModKeyMappings;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
 import java.util.LinkedHashSet;
@@ -26,8 +27,10 @@ public class ToggleKeyHandlers {
     }
 
     public static void onClientTick() {
+        Minecraft minecraft = Minecraft.getInstance();
+        boolean canSend = minecraft.player != null && minecraft.getConnection() != null;
         for (ToggleInputListener inputHandler : INPUT_HANDLERS) {
-            inputHandler.onClientTick();
+            inputHandler.onClientTick(canSend);
         }
     }
 
@@ -40,9 +43,24 @@ public class ToggleKeyHandlers {
         throw new IllegalArgumentException();
     }
 
-    public static void addTooltip(ToggleIdentifier identifier, boolean addWhenUnbound, Consumer<Component> consumer) {
-        KeyMapping key = ToggleKeyHandlers.getKeyMapping(identifier);
-        if (key != null && (!key.isUnbound() || addWhenUnbound)) {
+    public static void addTooltip(ToggleIdentifier identifier, boolean isDisabled, Consumer<Component> consumer) {
+        KeyMapping key = null;
+        try {
+            key = ToggleKeyHandlers.getKeyMapping(identifier);
+        } catch (IllegalArgumentException ignored) {
+            // Uninitialized or unknown toggle identifier
+        }
+        if (isDisabled) {
+            consumer.accept(Component.translatable("%s.tooltip.disabled".formatted(Artifacts.MOD_ID))
+                    .withStyle(ChatFormatting.RED, ChatFormatting.BOLD));
+            if (key != null && !key.isUnbound()) {
+                consumer.accept(Component.translatable("%s.tooltip.disabled_hint".formatted(Artifacts.MOD_ID), key.getTranslatedKeyMessage())
+                        .withStyle(ChatFormatting.GRAY));
+            } else {
+                consumer.accept(Component.translatable("%s.tooltip.disabled_unbound".formatted(Artifacts.MOD_ID))
+                        .withStyle(ChatFormatting.GRAY));
+            }
+        } else if (key != null && !key.isUnbound()) {
             consumer.accept(Component.translatable("%s.tooltip.toggle_keymapping".formatted(Artifacts.MOD_ID), key.getTranslatedKeyMessage())
                     .withStyle(ChatFormatting.GRAY));
         }
@@ -60,9 +78,17 @@ public class ToggleKeyHandlers {
             this.identifier = identifier;
         }
 
-        public void onClientTick() {
+        public void onClientTick(boolean canSend) {
             boolean isToggleKeyDown = key.isDown();
-            if (isToggleKeyDown && !wasToggleKeyDown) {
+            boolean clicked = false;
+            while (key.consumeClick()) {
+                clicked = true;
+            }
+            if (!canSend) {
+                wasToggleKeyDown = false;
+                return;
+            }
+            if ((isToggleKeyDown && !wasToggleKeyDown) || clicked) {
                 NetworkHandler.sendToServer(new ToggleKeyPressedPacket(identifier));
             }
             wasToggleKeyDown = isToggleKeyDown;

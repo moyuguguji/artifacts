@@ -1,6 +1,7 @@
 package artifacts.neoforge.network;
 
 import artifacts.network.NetworkHandler;
+import artifacts.network.SyncItemConfigsPacket;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -14,6 +15,7 @@ public class NeoForgeNetworkHandler {
 
     public static void registerPayloadHandlers(RegisterPayloadHandlersEvent event) {
         PayloadRegistrar registrar = event.registrar("1");
+        PayloadRegistrar optionalRegistrar = registrar.optional();
         for (NetworkHandler.PayloadHandler<?> payloadHandler : NetworkHandler.SERVERBOUND_HANDLERS) {
             if (NetworkHandler.CLIENTBOUND_HANDLERS.stream().anyMatch(p -> p.type() == payloadHandler.type())) {
                 register(registrar::playBidirectional, payloadHandler);
@@ -23,7 +25,10 @@ public class NeoForgeNetworkHandler {
         }
         for (NetworkHandler.PayloadHandler<?> payloadHandler : NetworkHandler.CLIENTBOUND_HANDLERS) {
             if (NetworkHandler.SERVERBOUND_HANDLERS.stream().noneMatch(p -> p.type() == payloadHandler.type())) {
-                register(registrar::playToClient, payloadHandler);
+                PayloadRegistrar targetRegistrar = payloadHandler.type().equals(SyncItemConfigsPacket.TYPE)
+                        ? optionalRegistrar
+                        : registrar;
+                register(targetRegistrar::playToClient, payloadHandler);
             }
         }
     }

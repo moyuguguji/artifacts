@@ -36,7 +36,7 @@ public record PostDamageEffects(List<Entry> entries) implements CompositeAbility
         if (!entity.level().isClientSide()) {
             EquipmentHelper.iterateAbilities(ModDataComponents.POST_DAMAGE_EFFECTS.get(), entity, true, true, (ability, stack) -> {
                 for (Entry entry : ability.entries) {
-                    if (entry.shouldApply(damageSource.type(), entity)) {
+                    if (entry.shouldApply(damageSource, entity)) {
                         entity.addEffect(entry.provider.createEffect());
                     }
                 }
@@ -62,12 +62,10 @@ public record PostDamageEffects(List<Entry> entries) implements CompositeAbility
                 Entry::new
         );
 
-        public boolean shouldApply(DamageType type, LivingEntity entity) {
+        public boolean shouldApply(DamageSource damageSource, LivingEntity entity) {
             return provider.canApply(entity)
-                    && entity.getRandom().nextDouble() < chance.get()
-                    && (tag.isEmpty() || entity.level().registryAccess().registry(Registries.DAMAGE_TYPE)
-                    .flatMap(registry -> registry.getTag(tag.get()).map(tag -> tag.contains(registry.wrapAsHolder(type))))
-                    .orElse(false));
+                    && (tag.isEmpty() || damageSource.is(tag.get()))
+                    && entity.getRandom().nextDouble() < chance.get();
         }
 
         @Override

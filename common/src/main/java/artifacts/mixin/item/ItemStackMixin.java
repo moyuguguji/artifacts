@@ -17,16 +17,45 @@ import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.component.ItemLore;
 import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import org.spongepowered.asm.mixin.injection.callback.LocalCapture;
 
 import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 
 @Mixin(ItemStack.class)
 public abstract class ItemStackMixin {
+
+    @Unique
+    private static final ConcurrentHashMap<Item, Boolean> ARTIFACTS$DEFAULT_TOOLTIP_CACHE = new ConcurrentHashMap<>();
+
+    @Unique
+    private static boolean artifacts$hasDefaultTooltipComponents(Item item) {
+        Boolean cached = ARTIFACTS$DEFAULT_TOOLTIP_CACHE.get(item);
+        if (cached != null) {
+            return cached;
+        }
+        boolean hasAny = item instanceof WearableArtifactItem;
+        if (!hasAny) {
+            var defaults = item.components();
+            if (defaults.has(ModDataComponents.ABILITY_LORE.get()) || defaults.has(ModDataComponents.TOGGLE_KEY.get())) {
+                hasAny = true;
+            } else {
+                for (Supplier<? extends DataComponentType<? extends EquipmentAbility>> type : ModDataComponents.TOOLTIP_ORDER) {
+                    if (defaults.has(type.get())) {
+                        hasAny = true;
+                        break;
+                    }
+                }
+            }
+        }
+        ARTIFACTS$DEFAULT_TOOLTIP_CACHE.put(item, hasAny);
+        return hasAny;
+    }
 
     @Inject(method = "getTooltipLines", locals = LocalCapture.CAPTURE_FAILHARD, at = @At(value = "INVOKE", target = "Lnet/minecraft/world/item/Item;appendHoverText(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/Item$TooltipContext;Ljava/util/List;Lnet/minecraft/world/item/TooltipFlag;)V"))
     private void getTooltipLines(Item.TooltipContext context, @Nullable Player player, TooltipFlag tooltipFlag, CallbackInfoReturnable<List<Component>> cir, List<Component> tooltip) {
@@ -36,6 +65,9 @@ public abstract class ItemStackMixin {
 
         // noinspection ConstantConditions
         ItemStack stack = (ItemStack) (Object) this;
+        if (stack.getComponentsPatch().isEmpty() && !artifacts$hasDefaultTooltipComponents(stack.getItem())) {
+            return;
+        }
 
         if (stack.getItem() instanceof WearableArtifactItem) {
             if (TooltipHelper.isCosmetic(stack)) {
@@ -57,7 +89,7 @@ public abstract class ItemStackMixin {
         }
 
         ToggleIdentifier toggleKey = stack.get(ModDataComponents.TOGGLE_KEY.get());
-        if (toggleKey != null && !TooltipHelper.isCosmetic(stack) && player != null && !player.level().isClientSide()) {
+        if (toggleKey != null && !TooltipHelper.isCosmetic(stack) && player != null && player.level().isClientSide()) {
             ToggleKeyHandlers.addTooltip(toggleKey, stack.has(ModDataComponents.DISABLED_BY_TOGGLE.get()), tooltip::add);
         }
     }
@@ -68,6 +100,8 @@ public abstract class ItemStackMixin {
      */
     @Inject(method = "getTooltipLines", require = 0, locals = LocalCapture.CAPTURE_FAILHARD, at = @At(value = "INVOKE", shift = At.Shift.AFTER, target = "Lnet/minecraft/world/item/ItemStack;addAttributeTooltips(Ljava/util/function/Consumer;Lnet/minecraft/world/entity/player/Player;)V"))
     private void addAttributeTooltips(Item.TooltipContext context, Player player, TooltipFlag tooltipFlag, CallbackInfoReturnable<List<Component>> cir, List<Component> tooltip) {
-        TooltipHelper.addAttributeTooltips(tooltip::add, (ItemStack) (Object) this, context);
+        if (TooltipHelper.hasAnyAttributeTooltipComponent((ItemStack) (Object) this)) {
+            TooltipHelper.addAttributeTooltips(tooltip::add, (ItemStack) (Object) this, context);
+        }
     }
 }

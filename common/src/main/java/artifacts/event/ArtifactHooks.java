@@ -2,12 +2,13 @@ package artifacts.event;
 
 import artifacts.attribute.DynamicAttributeModifier;
 import artifacts.component.SwimData;
+import artifacts.component.ability.AttributeModifiers;
 import artifacts.component.ability.PostDamageCooldown;
 import artifacts.component.ability.TickingAbility;
 import artifacts.component.ability.mobeffect.AttackEffects;
+import artifacts.component.ability.mobeffect.EquipmentMobEffects;
 import artifacts.component.ability.mobeffect.PostDamageEffects;
 import artifacts.equipment.EquipmentHelper;
-import artifacts.extensions.ability.LivingEntityExtensions;
 import artifacts.item.UmbrellaItem;
 import artifacts.mixin.accessors.MobAccessor;
 import artifacts.platform.PlatformServices;
@@ -16,6 +17,7 @@ import artifacts.registry.ModDataComponents;
 import artifacts.registry.ModTags;
 import artifacts.util.DamageSourceHelper;
 import be.florens.expandability.api.EventResult;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
@@ -47,6 +49,9 @@ public class ArtifactHooks {
 
     public static void livingUpdate(LivingEntity entity) {
         if (entity instanceof Player player) {
+            if (player instanceof ServerPlayer serverPlayer) {
+                DoubleJumpStateTracker.onServerTick(serverPlayer);
+            }
             SwimData swimData = PlatformServices.getPlatformHelper().getSwimData(entity);
             if (swimData != null) {
                 swimData.update(player);
@@ -67,8 +72,18 @@ public class ArtifactHooks {
     }
 
     public static void onItemChanged(LivingEntity entity, ItemStack oldStack, ItemStack newStack) {
+        if (onItemChangedWithoutRefresh(entity, oldStack, newStack)) {
+            refreshTickingAbilities(entity);
+        }
+    }
+
+    /**
+     * Runs unequip cleanup for a changed item slot without refreshing the entity's ticking cache.
+     * Returns true if the cache should be refreshed by the caller (allows batching across armor slots).
+     */
+    public static boolean onItemChangedWithoutRefresh(LivingEntity entity, ItemStack oldStack, ItemStack newStack) {
         if (entity.level().isClientSide() || ItemStack.matches(oldStack, newStack)) {
-            return;
+            return false;
         }
 
         boolean wasDisabled = oldStack.has(ModDataComponents.DISABLED_BY_TOGGLE.get());
@@ -81,45 +96,44 @@ public class ArtifactHooks {
             if (oldAbility != null && oldAbility.isNonCosmetic()
                     && (wasToggledOff || !oldAbility.equals(newStack.get(type.get())))
             ) {
-                oldAbility.onUnequip(entity);
+                if (oldAbility instanceof AttributeModifiers attrModifiers) {
+                    for (AttributeModifiers.Entry entry : attrModifiers.entries()) {
+                        if (entry.isNonCosmetic()
+                                && !EquipmentHelper.hasActiveAttributeModifier(entity, entry.id(), oldStack)) {
+                            entry.onUnequip(entity);
+                        }
+                    }
+                } else if (oldAbility instanceof EquipmentMobEffects mobEffects) {
+                    for (EquipmentMobEffects.Entry entry : mobEffects.entries()) {
+                        if (entry.isNonCosmetic()
+                                && !EquipmentHelper.hasActiveMobEffect(entity, entry.provider().mobEffect(), oldStack)) {
+                            entry.onUnequip(entity);
+                        }
+                    }
+                } else {
+                    oldAbility.onUnequip(entity);
+                }
             }
         }
 
-        refreshTickingAbilities(entity);
+        return true;
     }
 
     public static void refreshTickingAbilities(LivingEntity entity) {
-        boolean shouldTick = EquipmentHelper.reduceEquipment(entity, false, (stack, hasTickingAbilities) -> {
-            for (var type : ModDataComponents.TICKING_COMPONENTS) {
-                // abilities are tracked as ticking even when they're cosmetic,
-                // since updating the config does not trigger onItemChanged
-                if (stack.has(type.get())) {
-                    return true;
-                }
-            }
-            return hasTickingAbilities;
-        });
-        ((LivingEntityExtensions) entity).artifacts$setTickingAbilities(shouldTick);
+        ArtifactTickCache.refreshTickingAbilities(entity);
     }
 
     public static void onItemTick(LivingEntity entity) {
-        // tick players both server- and clientside
-        if (!(entity instanceof Player) && !((LivingEntityExtensions) entity).artifacts$hasTickingAbilities()) {
-            return;
-        }
-        for (var type : ModDataComponents.TICKING_COMPONENTS) {
-            EquipmentHelper.iterateAbilities(type.get(), entity, false, false, (ability, stack) -> {
-                boolean isOnCooldown = entity instanceof Player player && player.getCooldowns().isOnCooldown(stack.getItem());
-                ability.wornTick(entity, isOnCooldown, stack.has(ModDataComponents.DISABLED_BY_TOGGLE.get()));
-            });
-        }
+        ArtifactTickCache.tickServerEntity(entity);
     }
 
     public static void onAttackBurningLivingHurt(LivingEntity entity, DamageSource damageSource) {
         LivingEntity attacker = DamageSourceHelper.getAttacker(damageSource);
         if (attacker != null && DamageSourceHelper.isMeleeAttack(damageSource) && !entity.fireImmune()) {
             int duration = (int) attacker.getAttributeValue(ModAttributes.ATTACK_BURNING_DURATION);
-            entity.igniteForSeconds(duration);
+            if (duration > 0) {
+                entity.igniteForSeconds(duration);
+            }
         }
     }
 
@@ -153,21 +167,20 @@ public class ArtifactHooks {
     }
 
     public static ItemStack applySmeltOresAbility(ItemStack original, @Nullable Entity entity, @Nullable BlockState state, Consumer<Integer> experienceConsumer) {
-        if (entity instanceof LivingEntity livingEntity
-                && EquipmentHelper.hasAbilityActive(ModDataComponents.AUTO_SMELT.get(), livingEntity, true)
-                && state != null
+        if (state != null
+                && entity instanceof LivingEntity livingEntity
                 && state.is(ModTags.ORES)
+                && original.is(ModTags.RAW_MATERIALS)
+                && EquipmentHelper.hasAbilityActive(ModDataComponents.AUTO_SMELT.get(), livingEntity, true)
         ) {
-            if (original.is(ModTags.RAW_MATERIALS)) {
-                Optional<RecipeHolder<SmeltingRecipe>> recipe = livingEntity.level()
-                        .getRecipeManager()
-                        .getRecipeFor(RecipeType.SMELTING, new SingleRecipeInput(original), livingEntity.level());
-                if (recipe.isPresent()) {
-                    ItemStack smeltingResult = recipe.get().value().getResultItem(livingEntity.level().registryAccess());
-                    if (!smeltingResult.isEmpty()) {
-                        experienceConsumer.accept(getExperience(recipe.get().value().getExperience()));
-                        return smeltingResult.copyWithCount(smeltingResult.getCount() * original.getCount());
-                    }
+            Optional<RecipeHolder<SmeltingRecipe>> recipe = livingEntity.level()
+                    .getRecipeManager()
+                    .getRecipeFor(RecipeType.SMELTING, new SingleRecipeInput(original), livingEntity.level());
+            if (recipe.isPresent()) {
+                ItemStack smeltingResult = recipe.get().value().getResultItem(livingEntity.level().registryAccess());
+                if (!smeltingResult.isEmpty()) {
+                    experienceConsumer.accept(getExperience(recipe.get().value().getExperience()));
+                    return smeltingResult.copyWithCount(smeltingResult.getCount() * original.getCount());
                 }
             }
         }
@@ -221,10 +234,13 @@ public class ArtifactHooks {
         }
     }
 
+    @SuppressWarnings("deprecation")
     public static float getModifiedFriction(float friction, LivingEntity entity, Block block) {
-        if (friction > 0.6F && ModTags.isInTag(block, BlockTags.ICE)) {
+        if (friction > 0.6F && block.builtInRegistryHolder().is(BlockTags.ICE)) {
             double slipperinessReduction = entity.getAttributeValue(ModAttributes.SLIP_RESISTANCE);
-            return Mth.lerp(((float) slipperinessReduction), friction, 0.6F);
+            if (slipperinessReduction != 0.0) {
+                return Mth.lerp((float) slipperinessReduction, friction, 0.6F);
+            }
         }
         return friction;
     }

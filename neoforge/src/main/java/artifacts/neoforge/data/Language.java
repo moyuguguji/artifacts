@@ -251,6 +251,9 @@ public class Language extends LanguageProvider {
         tooltip("per_food_point_restored", "For every food point restored:");
         tooltip("plus_mob_effect", "+%s");
         tooltip("plus_mob_effect_chance", "+%s (%s%%)");
+        tooltip("disabled", "[Disabled]");
+        tooltip("disabled_hint", "Press %s or use the toggle wheel to re-enable");
+        tooltip("disabled_unbound", "Bind a toggle key in Controls or use the toggle wheel to re-enable");
         tooltip("toggle_keymapping", "Press %s to toggle");
         tooltip("tool_tier.none", "none");
         tooltip("tool_tier.wood", "wood");

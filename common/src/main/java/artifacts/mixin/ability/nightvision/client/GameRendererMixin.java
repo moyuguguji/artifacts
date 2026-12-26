@@ -9,10 +9,23 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 
 @Mixin(GameRenderer.class)
 public class GameRendererMixin {
+
+    @Unique
+    private static int artifacts$cachedNvEntityId = Integer.MIN_VALUE;
+
+    @Unique
+    private static int artifacts$cachedNvIdentity = 0;
+
+    @Unique
+    private static int artifacts$cachedNvTick = Integer.MIN_VALUE;
+
+    @Unique
+    private static double artifacts$cachedNvScale = 0.0;
 
     @ModifyReturnValue(method = "getNightVisionScale", at = @At("RETURN"))
     private static float getNightVisionScale(float original, LivingEntity entity, float f) {
@@ -20,9 +33,23 @@ public class GameRendererMixin {
         if (effect == null || !effect.endsWithin(12 * 20)) {
             return original;
         }
-        double scale = EquipmentHelper.reduceComponents(ModDataComponents.REDUCED_NIGHT_VISION.get(), entity, 0D,
-                (prefix, stack, component) -> Math.max(component.get(), prefix)
-        );
+        int id = entity.getId();
+        int identity = System.identityHashCode(entity);
+        int tick = entity.tickCount;
+        double scale;
+        if (id == artifacts$cachedNvEntityId && identity == artifacts$cachedNvIdentity && tick == artifacts$cachedNvTick) {
+            scale = artifacts$cachedNvScale;
+        } else {
+            scale = EquipmentHelper.reduceComponents(ModDataComponents.REDUCED_NIGHT_VISION.get(), entity, 0D,
+                    (prefix, stack, component) -> stack.has(ModDataComponents.DISABLED_BY_TOGGLE.get())
+                            ? prefix
+                            : Math.max(component.get(), prefix)
+            );
+            artifacts$cachedNvEntityId = id;
+            artifacts$cachedNvIdentity = identity;
+            artifacts$cachedNvTick = tick;
+            artifacts$cachedNvScale = scale;
+        }
         if (scale == 0) {
             return original;
         }

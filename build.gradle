@@ -1,59 +1,109 @@
 plugins {
-    id 'base'
-    id 'dev.architectury.loom' version '1.11-SNAPSHOT' apply false
-    id 'architectury-plugin' version '3.4-SNAPSHOT'
-    id 'com.gradleup.shadow' version '8.3.6' apply false
+    id 'java-library'
+    id 'maven-publish'
+    id 'idea'
+    id 'net.neoforged.moddev' version '2.0.141'
 }
 
-architectury {
-    minecraft = project.minecraft_version
-}
+version = project.mod_version
+group = project.maven_group
 
-allprojects {
-    group = rootProject.maven_group
-    version = rootProject.mod_version
-}
-
-subprojects {
-    apply from: "$rootDir/repositories.gradle"
-
-    apply plugin: 'dev.architectury.loom'
-    apply plugin: 'architectury-plugin'
-
-    base {
-        archivesName = "$rootProject.archives_name-$project.name"
+repositories {
+    mavenLocal()
+    mavenCentral()
+    maven {
+        name = 'Florens'
+        url = 'https://maven.florens.be/releases'
+        content {
+            includeGroup 'be.florens'
+        }
     }
-
-    sourceSets {
-        main.resources.srcDirs = ['src/main/resources', 'src/generated/resources']
-    }
-
-    loom {
-        silentMojangMappingsLicense()
-    }
-
-    dependencies {
-        minecraft "com.mojang:minecraft:${rootProject.minecraft_version}"
-        mappings loom.officialMojangMappings()
-    }
-
-    java {
-        withSourcesJar()
-
-        sourceCompatibility = JavaVersion.VERSION_21
-        targetCompatibility = JavaVersion.VERSION_21
-    }
-
-    tasks.withType(JavaCompile).configureEach {
-        it.options.release = 21
+    flatDir {
+        dirs 'libs'
     }
 }
 
-tasks.register('collectJars', Copy) {
-    dependsOn subprojects.collect { it.tasks.named('remapJar') }
-
-    from(subprojects.findAll { it.name != 'common' }.collect { it.tasks.named('remapJar').get().archiveFile })
-    into(layout.buildDirectory.dir('libs'))
+base {
+    archivesName = 'artifacts-neoforge'
 }
 
-tasks.assemble.dependsOn(collectJars)
+java {
+    withSourcesJar()
+    toolchain.languageVersion = JavaLanguageVersion.of(21)
+}
+
+sourceSets {
+    main {
+        java {
+            srcDirs = ['common/src/main/java', 'neoforge/src/main/java']
+            exclude 'artifacts/integration/trinkets/**'
+            exclude 'artifacts/integration/accessories/**'
+            exclude 'artifacts/integration/origins/**'
+            exclude 'artifacts/mixin/compat/**'
+        }
+        resources {
+            srcDirs = ['common/src/main/resources', 'common/src/generated/resources', 'neoforge/src/main/resources']
+        }
+    }
+}
+
+neoForge {
+    version = '21.1.267'
+
+    runs {
+        client {
+            client()
+            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+        }
+        configureEach {
+            logLevel = org.slf4j.event.Level.INFO
+        }
+    }
+
+    mods {
+        artifacts {
+            sourceSet(sourceSets.main)
+        }
+    }
+
+    unitTest {
+        enable()
+        testedMod = mods.artifacts
+    }
+}
+
+dependencies {
+    implementation 'be.florens:expandability-neoforge:12.0.0'
+    jarJar 'be.florens:expandability-neoforge:12.0.0'
+
+    compileOnly files(
+            'libs/curios-neoforge-9.6.0-1.21.1.jar',
+            'libs/cloth-config-15.0.140-neoforge.jar',
+            'libs/lootr-neoforge-1.21.1-1.11.38.128.jar'
+    )
+
+    testImplementation files('libs/curios-neoforge-9.6.0-1.21.1.jar')
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+processResources {
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    inputs.property 'version', project.version
+    filesMatching('META-INF/neoforge.mods.toml') {
+        expand version: inputs.properties.version
+    }
+}
+
+jar {
+    from('LICENSE.txt')
+}
+
+tasks.named('test', Test) {
+    useJUnitPlatform()
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 21
+}

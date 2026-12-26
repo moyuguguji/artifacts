@@ -1,11 +1,16 @@
 package artifacts.equipment;
 
+import artifacts.component.ability.AttributeModifiers;
 import artifacts.component.ability.EnchantmentLevelModifiers;
 import artifacts.component.ability.EquipmentAbility;
+import artifacts.component.ability.mobeffect.EquipmentMobEffects;
 import artifacts.registry.ModDataComponents;
+import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Unit;
+import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -18,7 +23,10 @@ import java.util.function.*;
 public class EquipmentHelper {
 
     public static boolean hasComponent(DataComponentType<?> type, @Nullable LivingEntity entity) {
-        return reduceComponents(type, entity, false, (prefix, stack, component) -> true);
+        if (entity == null) {
+            return false;
+        }
+        return EquipmentSlotManager.anyMatchEquipment(entity, stack -> stack.has(type));
     }
 
     public static boolean hasAbilityActive(DataComponentType<? extends EquipmentAbility> type, @Nullable LivingEntity entity, boolean skipItemsOnCooldown) {
@@ -29,7 +37,73 @@ public class EquipmentHelper {
         if (entity == null) {
             return false;
         }
-        return reduceAbilities(type, entity, skipItemsOnCooldown, true, false, (ability, stack, b) -> b || ability.isNonCosmetic() && predicate.test(ability));
+        Player player = (skipItemsOnCooldown && entity instanceof Player p) ? p : null;
+        DataComponentType<?> disabledType = ModDataComponents.DISABLED_BY_TOGGLE.get();
+        return EquipmentSlotManager.anyMatchEquipment(entity, stack -> {
+            A ability = stack.get(type);
+            if (ability == null || !ability.isNonCosmetic()) {
+                return false;
+            }
+            if (stack.has(disabledType)) {
+                return false;
+            }
+            if (player != null && player.getCooldowns().isOnCooldown(stack.getItem())) {
+                return false;
+            }
+            return predicate.test(ability);
+        });
+    }
+
+    public static boolean hasActiveAttributeModifier(LivingEntity entity, ResourceLocation modifierId, @Nullable ItemStack excludedStack) {
+        DataComponentType<AttributeModifiers> attrType = ModDataComponents.ATTRIBUTE_MODIFIERS.get();
+        DataComponentType<?> disabledType = ModDataComponents.DISABLED_BY_TOGGLE.get();
+        Player player = entity instanceof Player p ? p : null;
+        return EquipmentSlotManager.anyMatchEquipment(entity, stack -> {
+            if (stack == excludedStack || stack.has(disabledType)) {
+                return false;
+            }
+            AttributeModifiers modifiers = stack.get(attrType);
+            if (modifiers == null) {
+                return false;
+            }
+            boolean onCooldown = player != null && player.getCooldowns().isOnCooldown(stack.getItem());
+            for (AttributeModifiers.Entry entry : modifiers.entries()) {
+                if (entry.id().equals(modifierId)
+                        && entry.isNonCosmetic()
+                        && (entry.ignoreCooldown() || !onCooldown)) {
+                    return true;
+                }
+            }
+            return false;
+        });
+    }
+
+    public static boolean hasActiveMobEffect(LivingEntity entity, Holder<MobEffect> mobEffect, @Nullable ItemStack excludedStack) {
+        DataComponentType<EquipmentMobEffects> effectType = ModDataComponents.MOB_EFFECTS.get();
+        DataComponentType<?> disabledType = ModDataComponents.DISABLED_BY_TOGGLE.get();
+        Player player = entity instanceof Player p ? p : null;
+        return EquipmentSlotManager.anyMatchEquipment(entity, stack -> {
+            if (stack == excludedStack || stack.has(disabledType)) {
+                return false;
+            }
+            EquipmentMobEffects effects = stack.get(effectType);
+            if (effects == null) {
+                return false;
+            }
+            if (player != null && player.getCooldowns().isOnCooldown(stack.getItem())) {
+                return false;
+            }
+            for (EquipmentMobEffects.Entry entry : effects.entries()) {
+                if (entry.provider().mobEffect().equals(mobEffect) && entry.provider().canApply(entity)) {
+                    return true;
+                }
+            }
+            return false;
+        });
+    }
+
+    public static boolean anyMatchEquipment(@Nullable LivingEntity entity, Predicate<ItemStack> predicate) {
+        return entity != null && EquipmentSlotManager.anyMatchEquipment(entity, predicate);
     }
 
     public static int getEnchantmentLevelIncrease(ResourceKey<Enchantment> enchantment, LivingEntity entity) {
@@ -104,10 +178,7 @@ public class EquipmentHelper {
     }
 
     public static void iterateEquipment(LivingEntity entity, Consumer<ItemStack> consumer) {
-        reduceEquipment(entity, Unit.INSTANCE, (stack, unit) -> {
-            consumer.accept(stack);
-            return unit;
-        });
+        EquipmentSlotManager.forEachEquipment(entity, consumer);
     }
 
     public static <ACC> ACC reduceEquipment(LivingEntity entity, ACC init, BiFunction<ItemStack, ACC, ACC> f) {

@@ -13,10 +13,16 @@ public record UpdateItemConfigPacket(ConfigValue<?> value) implements CustomPack
 
     public static final StreamCodec<ByteBuf, UpdateItemConfigPacket> CODEC = ByteBufCodecs.STRING_UTF8.dispatch(
             packet -> packet.value.getId(),
-            id -> Artifacts.CONFIG.items.getValues().get(id).type().directConfigStreamCodec(id).map(
-                    UpdateItemConfigPacket::new,
-                    packet -> cast(packet.value())
-            )
+            id -> {
+                ConfigValue<?> configValue = Artifacts.CONFIG.items.getValues().get(id);
+                if (configValue == null) {
+                    throw new IllegalArgumentException("Unknown artifacts item config key: " + id);
+                }
+                return configValue.type().directConfigStreamCodec(id).map(
+                        UpdateItemConfigPacket::new,
+                        packet -> cast(packet.value())
+                );
+            }
     );
 
     @SuppressWarnings("unchecked")

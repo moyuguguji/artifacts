@@ -33,7 +33,13 @@ public class SwimData {
         } else if (player.onGround() || player.getAbilities().flying) {
             hasTouchedWater = false;
         }
-        boolean shouldToggle = isSwimming ? player.onGround() : player.isUnderWater() && player.isSwimming();
+        boolean shouldToggle;
+        if (isSwimming) {
+            shouldToggle = player.onGround()
+                    || !EquipmentHelper.hasAbilityActive(ModDataComponents.SWIM_IN_AIR.get(), player, false);
+        } else {
+            shouldToggle = player.isUnderWater() && player.isSwimming();
+        }
         if (shouldToggle) {
             toggleSwimming(player);
             syncSwimming(player);
@@ -42,8 +48,17 @@ public class SwimData {
     }
 
     private void updateSwimProgress(Player player) {
+        if (Double.isNaN(swimProgress) || Double.isInfinite(swimProgress)) {
+            swimProgress = 0;
+        }
         if (shouldDeplete(player)) {
             int flightDuration = SwimInAir.getFlightDuration(player);
+            if (flightDuration <= 0) {
+                swimProgress = 1;
+                toggleSwimming(player);
+                syncSwimming(player);
+                return;
+            }
             swimProgress += 1D / flightDuration;
             if (swimProgress >= 1) {
                 swimProgress = 1;

@@ -5,6 +5,7 @@ import artifacts.registry.Register;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.item.Item;
@@ -31,5 +32,9 @@ public interface PlatformHelper {
     <R> Register<R> createRegister(ResourceKey<Registry<R>> registry);
 
     SpawnEggItem createMimicSpawnEgg(Item.Properties properties);
+
+    default boolean supportsBatchedConfigSync(ServerPlayer player) {
+        return false;
+    }
 
 }

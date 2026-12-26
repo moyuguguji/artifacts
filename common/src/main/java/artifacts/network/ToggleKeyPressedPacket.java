@@ -3,6 +3,7 @@ package artifacts.network;
 import artifacts.Artifacts;
 import artifacts.component.ToggleIdentifier;
 import artifacts.equipment.EquipmentHelper;
+import artifacts.event.ArtifactTickCache;
 import artifacts.registry.ModDataComponents;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.network.codec.StreamCodec;
@@ -19,15 +20,22 @@ public record ToggleKeyPressedPacket(ToggleIdentifier identifier) implements Cus
 
     void apply(NetworkHandler.PayloadContext context) {
         Player player = context.player();
-        context.queue(() -> EquipmentHelper.iterateEquipment(player, stack -> {
-            if (stack.get(ModDataComponents.TOGGLE_KEY.get()) instanceof ToggleIdentifier id && id == identifier) {
-                if (stack.has(ModDataComponents.DISABLED_BY_TOGGLE.get())) {
-                    stack.remove(ModDataComponents.DISABLED_BY_TOGGLE.get());
-                } else {
-                    stack.set(ModDataComponents.DISABLED_BY_TOGGLE.get(), Unit.INSTANCE);
+        context.queue(() -> {
+            boolean[] changed = {false};
+            EquipmentHelper.iterateEquipment(player, stack -> {
+                if (stack.get(ModDataComponents.TOGGLE_KEY.get()) instanceof ToggleIdentifier id && id == identifier) {
+                    if (stack.has(ModDataComponents.DISABLED_BY_TOGGLE.get())) {
+                        stack.remove(ModDataComponents.DISABLED_BY_TOGGLE.get());
+                    } else {
+                        stack.set(ModDataComponents.DISABLED_BY_TOGGLE.get(), Unit.INSTANCE);
+                    }
+                    changed[0] = true;
                 }
+            });
+            if (changed[0]) {
+                ArtifactTickCache.invalidate(player);
             }
-        }));
+        });
     }
 
     @Override

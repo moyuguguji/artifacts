@@ -16,13 +16,15 @@ public class LivingEntityMixin {
     @WrapWithCondition(method = "tickEffects", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/Level;addParticle(Lnet/minecraft/core/particles/ParticleOptions;DDDDDD)V"))
     private boolean shouldShowEffectParticles(Level instance, ParticleOptions particle, double x, double y, double z, double xd, double yd, double zd) {
         LivingEntity self = (LivingEntity) (Object) this;
-        // TODO backport componentQuery, filter disabled items & remove isInvisible check
         if (!self.isInvisible()) {
             return true;
         }
-        return !EquipmentHelper.reduceEquipment(self, false, (stack, b) -> {
+        return !EquipmentHelper.anyMatchEquipment(self, stack -> {
+            if (stack.has(ModDataComponents.DISABLED_BY_TOGGLE.get())) {
+                return false;
+            }
             Value<Boolean> component = stack.get(ModDataComponents.HIDES_EFFECT_PARTICLES.get());
-            return b || component != null && component.get();
+            return component != null && component.get();
         });
     }
 }

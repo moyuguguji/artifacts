@@ -26,6 +26,10 @@ public class ModKeyMappings {
         return new KeyMapping(id, InputConstants.Type.KEYSYM, InputConstants.UNKNOWN.getValue(), "artifacts.key_category");
     }
 
+    public static KeyMapping getDedicatedHeliumFlamingoKey() {
+        return ACTIVATE_HELIUM_FLAMINGO;
+    }
+
     public static KeyMapping getHeliumFlamingoKey() {
         if (!ACTIVATE_HELIUM_FLAMINGO.isUnbound()) {
             return ACTIVATE_HELIUM_FLAMINGO;

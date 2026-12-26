@@ -18,38 +18,44 @@ public class HeliumFlamingoOverlay {
     private static final ResourceLocation HELIUM_FLAMINGO_ICON = Artifacts.id("textures/gui/icons.png");
 
     public static boolean renderOverlay(int height, GuiGraphics guiGraphics, int screenWidth, int screenHeight) {
-        if (!(Minecraft.getInstance().getCameraEntity() instanceof LivingEntity player)
-                || !EquipmentHelper.hasAbilityActive(ModDataComponents.SWIM_IN_AIR.get(), player, false)
-        ) {
+        if (!(Minecraft.getInstance().getCameraEntity() instanceof LivingEntity player)) {
             return false;
         }
         SwimData swimData = PlatformServices.getPlatformHelper().getSwimData(player);
         if (swimData == null) {
             return false;
         }
-        double progress = 1 - swimData.getSwimProgress();
+        double swimProgress = swimData.getSwimProgress();
+        if (swimProgress <= 0.0) {
+            return false;
+        }
+        if (!EquipmentHelper.hasAbilityActive(ModDataComponents.SWIM_IN_AIR.get(), player, false)) {
+            return false;
+        }
 
-        RenderSystem.enableBlend();
-
-        height = height + Artifacts.CONFIG.client.heliumFlamingoOverlayOffset.get();
-        int left = screenWidth / 2 + 91;
-        int top = screenHeight - height;
-
-        if (progress == 1) {
+        double progress = 1.0 - swimProgress;
+        if (progress >= 1.0) {
             return false;
         }
 
         int duration = swimData.isSwimming()
                 ? SwimInAir.getFlightDuration(player)
                 : SwimInAir.getRechargeDuration(player);
+        if (duration <= 0) {
+            return false;
+        }
+
+        height = height + Artifacts.CONFIG.client.heliumFlamingoOverlayOffset.get();
+        int left = screenWidth / 2 + 91;
+        int top = screenHeight - height;
 
         int full = Mth.ceil((progress - 2D / duration) * 10);
         int partial = Mth.ceil(progress * 10) - full;
 
+        RenderSystem.enableBlend();
         for (int i = 0; i < full + partial; ++i) {
             guiGraphics.blit(HELIUM_FLAMINGO_ICON, left - i * 8 - 9, top, -90, (i < full ? 0 : 9), 0, 9, 9, 32, 16);
         }
-
         RenderSystem.disableBlend();
         return true;
     }

@@ -199,7 +199,7 @@ public abstract class ConfigManager {
     }
 
     private static class ValueMap<T> {
-        private final Map<String, ConfigValue<T>> map = new HashMap<>();
+        private final Map<String, ConfigValue<T>> map = new LinkedHashMap<>();
 
         public Map<String, ConfigValue<T>> getMap() {
             return map;

@@ -1,5 +1,6 @@
 package artifacts.neoforge.integration.curios;
 
+import artifacts.event.ArtifactHooks;
 import artifacts.item.WearableArtifactItem;
 import artifacts.registry.ModDataComponents;
 import artifacts.util.DamageSourceHelper;
@@ -34,6 +35,14 @@ public record WearableArtifactCurio(WearableArtifactItem item) implements ICurio
             LivingEntity entity = slotContext.entity();
             Vec3 pos = entity.position();
             slotContext.entity().level().playSound(null, pos.x(), pos.y(), pos.z(), equipSound, slotContext.entity().getSoundSource());
+        }
+    }
+
+    @Override
+    public void onUnequip(SlotContext slotContext, ItemStack newStack, ItemStack stack) {
+        LivingEntity entity = slotContext.entity();
+        if (entity != null && !entity.level().isClientSide()) {
+            ArtifactHooks.onItemChanged(entity, stack, newStack);
         }
     }
 }

@@ -6,7 +6,9 @@ import artifacts.config.value.ConfigValue;
 import artifacts.config.value.Value;
 import artifacts.config.value.ValueTypes;
 import artifacts.network.NetworkHandler;
+import artifacts.network.SyncItemConfigsPacket;
 import artifacts.network.UpdateItemConfigPacket;
+import artifacts.platform.PlatformServices;
 import artifacts.registry.ModItems;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -735,20 +737,49 @@ public final class ItemConfigs extends ConfigManager {
     @Override
     public void onConfigChanged() {
         // Clients should always receive item configs from the server, only servers should read this config from disk
-        if (Artifacts.getCurrentServer() != null) {
-            Artifacts.LOGGER.info("Sending updated item configs to connected clients");
-            readValuesFromConfig();
-            sendToClients(Artifacts.getCurrentServer());
+        MinecraftServer server = Artifacts.getCurrentServer();
+        if (server == null) {
+            return;
+        }
+        if (server.isSameThread()) {
+            reloadAndSendToClients(server);
+        } else {
+            server.execute(() -> {
+                MinecraftServer current = Artifacts.getCurrentServer();
+                if (current != null) {
+                    reloadAndSendToClients(current);
+                }
+            });
         }
     }
 
+    private void reloadAndSendToClients(MinecraftServer server) {
+        Artifacts.LOGGER.info("Sending updated item configs to connected clients");
+        readValuesFromConfig();
+        sendToClients(server);
+    }
+
     private void sendToClients(MinecraftServer server) {
-        getValues().forEach((key, value) -> NetworkHandler.sendToPlayers(server.getPlayerList().getPlayers(), new UpdateItemConfigPacket(value)));
+        SyncItemConfigsPacket batched = null;
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            if (PlatformServices.getPlatformHelper().supportsBatchedConfigSync(player)) {
+                if (batched == null) {
+                    batched = SyncItemConfigsPacket.fromCurrentConfig();
+                }
+                NetworkHandler.sendToPlayer(player, batched);
+            } else {
+                getValues().forEach((key, value) -> NetworkHandler.sendToPlayer(player, new UpdateItemConfigPacket(value)));
+            }
+        }
     }
 
     public void sendToClient(ServerPlayer player) {
         Artifacts.LOGGER.info("Sending item configs to client");
-        getValues().forEach((key, value) -> NetworkHandler.sendToPlayer(player, new UpdateItemConfigPacket(value)));
+        if (PlatformServices.getPlatformHelper().supportsBatchedConfigSync(player)) {
+            NetworkHandler.sendToPlayer(player, SyncItemConfigsPacket.fromCurrentConfig());
+        } else {
+            getValues().forEach((key, value) -> NetworkHandler.sendToPlayer(player, new UpdateItemConfigPacket(value)));
+        }
     }
 
     private abstract class ItemCategory extends Category {

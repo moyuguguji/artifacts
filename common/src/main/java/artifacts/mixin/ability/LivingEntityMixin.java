@@ -48,6 +48,8 @@ public abstract class LivingEntityMixin extends Entity implements LivingEntityEx
 
     @Inject(method = "handleEquipmentChanges", at = @At("HEAD"))
     private void handleEquipmentChanges(Map<EquipmentSlot, ItemStack> map, CallbackInfo info) {
+        boolean anyArmorChanged = false;
+        LivingEntity self = (LivingEntity) (Object) this;
         for (EquipmentSlot slot : map.keySet()) {
             if (!slot.isArmor()) {
                 continue;
@@ -55,7 +57,12 @@ public abstract class LivingEntityMixin extends Entity implements LivingEntityEx
             ItemStack oldStack = getLastArmorItem(slot);
             ItemStack newStack = getItemBySlot(slot);
 
-            ArtifactHooks.onItemChanged((LivingEntity) (Object) this, oldStack, newStack);
+            if (ArtifactHooks.onItemChangedWithoutRefresh(self, oldStack, newStack)) {
+                anyArmorChanged = true;
+            }
+        }
+        if (anyArmorChanged) {
+            ArtifactHooks.refreshTickingAbilities(self);
         }
     }
 }

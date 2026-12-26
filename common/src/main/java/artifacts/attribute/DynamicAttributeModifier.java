@@ -5,9 +5,11 @@ import artifacts.item.UmbrellaItem;
 import artifacts.mixin.accessors.EntityAccessor;
 import artifacts.registry.ModAttributes;
 import artifacts.registry.ModTags;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.OwnableEntity;
@@ -102,11 +104,12 @@ public abstract class DynamicAttributeModifier {
         protected boolean shouldApply(LivingEntity entity) {
             if (entity.onGround() && entity instanceof EntityAccessor entityAccessor) {
                 if (!hasDefaultAttributeValue(entity, ModAttributes.MOVEMENT_SPEED_ON_SNOW)) {
-                    BlockState onState = entity.level().getBlockState(entityAccessor.callGetBlockPosBelowThatAffectsMyMovement());
+                    BlockPos pos = entityAccessor.callGetBlockPosBelowThatAffectsMyMovement();
+                    BlockState onState = entity.level().getBlockState(pos);
                     if (onState.is(BlockTags.SNOW)) {
                         return true;
                     } else {
-                        BlockState aboveState = entity.level().getBlockState(entityAccessor.callGetBlockPosBelowThatAffectsMyMovement().above());
+                        BlockState aboveState = entity.level().getBlockState(pos.above());
                         return !aboveState.isAir() && aboveState.is(ModTags.SNOW_LAYERS);
                     }
                 }
@@ -141,9 +144,15 @@ public abstract class DynamicAttributeModifier {
         }
         if (shouldApply(entity)) {
             double amount = getAmount(entity);
-            AttributeModifier modifier = attributeInstance.getModifier(id);
-            if (modifier == null || modifier.amount() != amount) {
-                attributeInstance.addOrUpdateTransientModifier(new AttributeModifier(id, amount, operation));
+            if (Mth.equal(amount, 0.0)) {
+                if (attributeInstance.hasModifier(id)) {
+                    attributeInstance.removeModifier(id);
+                }
+            } else {
+                AttributeModifier modifier = attributeInstance.getModifier(id);
+                if (modifier == null || !Mth.equal(modifier.amount(), amount)) {
+                    attributeInstance.addOrUpdateTransientModifier(new AttributeModifier(id, amount, operation));
+                }
             }
         } else if (attributeInstance.hasModifier(id)) {
             attributeInstance.removeModifier(id);

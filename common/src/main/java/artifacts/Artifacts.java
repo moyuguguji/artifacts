@@ -3,10 +3,11 @@ package artifacts;
 import artifacts.config.ConfigManager;
 import artifacts.config.ModConfig;
 import artifacts.equipment.EquipmentSlotManager;
-import artifacts.integration.ModCompat;
-import artifacts.integration.accessories.AccessoriesCompat;
+import artifacts.event.ArtifactAttributeReconciler;
+import artifacts.event.ArtifactTickCache;
+import artifacts.event.DoubleJumpStateTracker;
 import artifacts.integration.minecraft.ArmorSlotProvider;
-import artifacts.integration.trinkets.TrinketsCompat;
+import artifacts.loot.EntityEquipmentLootCache;
 import artifacts.network.NetworkHandler;
 import artifacts.registry.*;
 import net.minecraft.core.Registry;
@@ -47,12 +48,6 @@ public class Artifacts {
     public static void setup() {
         initConfigs();
         setupIntegrations();
-        if (ModCompat.TRINKETS.isLoaded()) {
-            TrinketsCompat.setup();
-        }
-        if (ModCompat.ACCESSORIES.isLoaded()) {
-            AccessoriesCompat.setup();
-        }
 
         NetworkHandler.initPayloads();
 
@@ -84,6 +79,9 @@ public class Artifacts {
 
     public static void onServerStarting(MinecraftServer server) {
         currentServer = server;
+        ArtifactTickCache.clearAll();
+        EntityEquipmentLootCache.clear();
+        DoubleJumpStateTracker.clearAll();
         for (ConfigManager config : CONFIG.configs) {
             config.readValuesFromConfig();
         }
@@ -91,9 +89,14 @@ public class Artifacts {
 
     public static void onServerStopping() {
         currentServer = null;
+        ArtifactTickCache.clearAll();
+        EntityEquipmentLootCache.clear();
+        DoubleJumpStateTracker.clearAll();
     }
 
     public static void onPlayerJoin(ServerPlayer player) {
         CONFIG.items.sendToClient(player);
+        ArtifactTickCache.invalidate(player);
+        ArtifactAttributeReconciler.reconcilePlayerAttributes(player);
     }
 }

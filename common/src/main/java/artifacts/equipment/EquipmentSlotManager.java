@@ -6,6 +6,8 @@ import net.minecraft.world.item.ItemStack;
 import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.function.BiFunction;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 public class EquipmentSlotManager {
 
@@ -20,6 +22,21 @@ public class EquipmentSlotManager {
             init = integration.reduceEquipment(entity, init, f);
         }
         return init;
+    }
+
+    protected static boolean anyMatchEquipment(LivingEntity entity, Predicate<ItemStack> predicate) {
+        for (EquipmentSlotProvider integration : SLOT_PROVIDERS) {
+            if (integration.anyMatchEquipment(entity, predicate)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    protected static void forEachEquipment(LivingEntity entity, Consumer<ItemStack> consumer) {
+        for (EquipmentSlotProvider integration : SLOT_PROVIDERS) {
+            integration.forEachEquipment(entity, consumer);
+        }
     }
 
     public static boolean tryEquipAccessory(LivingEntity entity, ItemStack stack) {

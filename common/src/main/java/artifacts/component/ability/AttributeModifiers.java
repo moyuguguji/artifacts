@@ -2,6 +2,7 @@ package artifacts.component.ability;
 
 import artifacts.config.value.Value;
 import artifacts.config.value.ValueTypes;
+import artifacts.equipment.EquipmentHelper;
 import artifacts.registry.ModAttributes;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
@@ -100,16 +101,21 @@ public record AttributeModifiers(List<Entry> entries) implements TickingComposit
 
         @Override
         public void wornTick(LivingEntity entity, boolean isOnCooldown, boolean isDisabled) {
+            if (entity.level().isClientSide()) {
+                return;
+            }
             AttributeInstance attributeInstance = entity.getAttribute(attribute());
             if (attributeInstance == null) {
                 return;
             }
-            AttributeModifier existingModifier = attributeInstance.getModifier(id());
-            if (!ignoreCooldown() && isOnCooldown) {
-                if (!isDisabled && isNonCosmetic()) {
+            boolean shouldBeRemoved = isDisabled || !isNonCosmetic() || (!ignoreCooldown() && isOnCooldown);
+            if (shouldBeRemoved) {
+                if (attributeInstance.hasModifier(id())
+                        && !EquipmentHelper.hasActiveAttributeModifier(entity, id(), null)) {
                     onUnequip(entity);
                 }
-            } else if (!isDisabled) {
+            } else {
+                AttributeModifier existingModifier = attributeInstance.getModifier(id());
                 if (existingModifier == null || !Mth.equal(amount().get(), existingModifier.amount())) {
                     attributeInstance.removeModifier(id());
                     attributeInstance.addPermanentModifier(createModifier());

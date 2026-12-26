@@ -21,10 +21,30 @@ public class SurfaceFlatnessFilter extends PlacementFilter {
     @Override
     protected boolean shouldPlace(PlacementContext context, RandomSource randomSource, BlockPos origin) {
         BlockGetter level = context.getLevel();
-        return BlockPos.betweenClosedStream(origin.offset(-2, 0, -2), origin.offset(2, 0, 2))
-                .filter(pos -> level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP))
-                .filter(pos -> level.getBlockState(pos).isAir())
-                .count() >= 6;
+        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+        BlockPos.MutableBlockPos below = new BlockPos.MutableBlockPos();
+        int ox = origin.getX();
+        int oy = origin.getY();
+        int oz = origin.getZ();
+        int matched = 0;
+        int remaining = 25;
+
+        for (int dx = -2; dx <= 2; dx++) {
+            for (int dz = -2; dz <= 2; dz++) {
+                remaining--;
+                cursor.set(ox + dx, oy, oz + dz);
+                if (level.getBlockState(cursor).isAir()) {
+                    below.set(ox + dx, oy - 1, oz + dz);
+                    if (level.getBlockState(below).isFaceSturdy(level, below, Direction.UP) && ++matched >= 6) {
+                        return true;
+                    }
+                }
+                if (matched + remaining < 6) {
+                    return false;
+                }
+            }
+        }
+        return false;
     }
 
     @Override

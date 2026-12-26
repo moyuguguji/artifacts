@@ -57,8 +57,6 @@ public class ModLootTables {
     );
 
     public static ResourceKey<LootTable> getEntityEquipmentLootTable(EntityType<?> entityType) {
-        ResourceLocation id = BuiltInRegistries.ENTITY_TYPE.getKey(entityType);
-        String path = id.toShortLanguageKey().replace('.', '/');
-        return ResourceKey.create(Registries.LOOT_TABLE, Artifacts.id("entity_equipment/" + path));
+        return artifacts.loot.EntityEquipmentLootCache.getLootTableKey(entityType);
     }
 }

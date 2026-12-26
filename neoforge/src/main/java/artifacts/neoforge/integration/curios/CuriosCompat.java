@@ -2,6 +2,7 @@ package artifacts.neoforge.integration.curios;
 
 import artifacts.equipment.EquipmentSlotManager;
 import artifacts.event.ArtifactHooks;
+import artifacts.event.ArtifactTickCache;
 import artifacts.integration.ModCompat;
 import artifacts.item.WearableArtifactItem;
 import artifacts.platform.PlatformServices;
@@ -21,8 +22,11 @@ public class CuriosCompat {
             }
         });
 
-        NeoForge.EVENT_BUS.addListener(
-                (CurioChangeEvent event) -> ArtifactHooks.onItemChanged(event.getEntity(), event.getFrom(), event.getTo())
-        );
+        NeoForge.EVENT_BUS.addListener((CurioChangeEvent event) -> {
+            if (event.getEntity() != null && !event.getEntity().level().isClientSide()) {
+                ArtifactTickCache.invalidate(event.getEntity());
+            }
+            ArtifactHooks.onItemChanged(event.getEntity(), event.getFrom(), event.getTo());
+        });
     }
 }

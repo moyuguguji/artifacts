@@ -30,8 +30,11 @@ public class CeilingHeightFilter extends PlacementFilter {
         if (maxHeight == 0) {
             return true;
         }
-        for (int i = 1; i <= maxHeight; i ++) {
-            if (!context.getBlockState(pos.above(i)).isAir()) {
+        BlockPos.MutableBlockPos cursor = pos.mutable();
+        int baseY = pos.getY();
+        for (int i = 1; i <= maxHeight; i++) {
+            cursor.setY(baseY + i);
+            if (!context.getBlockState(cursor).isAir()) {
                 return true;
             }
         }

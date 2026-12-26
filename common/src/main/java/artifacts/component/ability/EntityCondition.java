@@ -1,7 +1,5 @@
 package artifacts.component.ability;
 
-import artifacts.integration.ModCompat;
-import artifacts.integration.origins.OriginsCompat;
 import artifacts.registry.ModTags;
 import com.mojang.serialization.Codec;
 import io.netty.buffer.ByteBuf;
@@ -49,7 +47,6 @@ public enum EntityCondition implements StringRepresentable {
     }
 
     private static boolean isSubmerged(LivingEntity entity) {
-        return entity.isEyeInFluid(FluidTags.WATER)
-                ^ (ModCompat.ORIGINS.isLoaded() && OriginsCompat.hasWaterBreathing(entity));
+        return entity.isEyeInFluid(FluidTags.WATER);
     }
 }

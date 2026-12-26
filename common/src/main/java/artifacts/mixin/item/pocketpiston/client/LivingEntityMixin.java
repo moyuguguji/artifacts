@@ -30,6 +30,9 @@ public abstract class LivingEntityMixin implements LivingEntityExtensions {
 
     @Inject(method = "tick", at = @At("HEAD"))
     private void updatePocketPistonLength(CallbackInfo ci) {
+        if (swingTime == 0 && artifacts$pocketPistonTimeRemaining == 0 && artifacts$pocketPistonLength == 0F) {
+            return;
+        }
         float d = (artifacts$pocketPistonTimeRemaining < RETRACTION_DURATION ? -1F : 1F) / RETRACTION_DURATION;
         artifacts$pocketPistonLength = Math.max(0, Math.min(1, artifacts$pocketPistonLength + d));
 

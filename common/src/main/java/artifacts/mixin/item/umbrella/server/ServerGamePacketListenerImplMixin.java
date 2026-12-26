@@ -1,5 +1,7 @@
 package artifacts.mixin.item.umbrella.server;
 
+import artifacts.Artifacts;
+import artifacts.event.DoubleJumpStateTracker;
 import artifacts.item.UmbrellaItem;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
@@ -21,8 +23,15 @@ public abstract class ServerGamePacketListenerImplMixin {
 
     @Inject(method = "handleMovePlayer", at = @At(value = "FIELD", target = "Lnet/minecraft/server/network/ServerGamePacketListenerImpl;clientIsFloating:Z", shift = At.Shift.AFTER, opcode = Opcodes.PUTFIELD))
     private void allowUmbrellaFlying(CallbackInfo info) {
-        if (UmbrellaItem.isHoldingUmbrellaUpright(player)) {
+        if (Artifacts.CONFIG.items.umbrella.isGlider.get() && UmbrellaItem.isHoldingUmbrellaUpright(player)) {
             clientIsFloating = false;
+        }
+    }
+
+    @Inject(method = "handleMovePlayer", at = @At("TAIL"))
+    private void artifacts$resetDoubleJumpOnGround(CallbackInfo info) {
+        if (player.onGround()) {
+            DoubleJumpStateTracker.reset(player);
         }
     }
 }

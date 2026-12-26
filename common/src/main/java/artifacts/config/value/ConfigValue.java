@@ -10,7 +10,7 @@ public final class ConfigValue<T> implements Value<T>, StringRepresentable {
     private final T defaultValue;
     private final boolean requiresRestart;
 
-    private T value;
+    private volatile T value;
 
     public ConfigValue(ValueType<T, ?> type, String id, T defaultValue) {
         this(type, id, defaultValue, false);

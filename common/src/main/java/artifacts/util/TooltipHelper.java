@@ -36,7 +36,22 @@ import static net.minecraft.world.item.component.ItemAttributeModifiers.ATTRIBUT
 
 public class TooltipHelper {
 
+    public static boolean hasAnyAttributeTooltipComponent(ItemStack stack) {
+        if (stack.isEmpty()) {
+            return false;
+        }
+        return stack.has(ModDataComponents.ATTRIBUTE_MODIFIERS.get())
+                || stack.has(ModDataComponents.MOB_EFFECTS.get())
+                || stack.has(ModDataComponents.POST_DAMAGE_EFFECTS.get())
+                || stack.has(ModDataComponents.POST_DAMAGE_COOLDOWN.get())
+                || stack.has(ModDataComponents.POST_EATING_EFFECTS.get())
+                || stack.has(ModDataComponents.ATTACK_EFFECTS.get());
+    }
+
     public static void addAttributeTooltips(Consumer<Component> consumer, ItemStack stack, Item.TooltipContext context) {
+        if (!hasAnyAttributeTooltipComponent(stack)) {
+            return;
+        }
         ItemAttributeModifiers itemAttributeModifiers = stack.getOrDefault(DataComponents.ATTRIBUTE_MODIFIERS, ItemAttributeModifiers.EMPTY);
         boolean hasSlotTooltip = false;
         if (itemAttributeModifiers.showInTooltip()) {
